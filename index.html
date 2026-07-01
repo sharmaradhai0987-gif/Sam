@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Anime Assistant</title>
+    <script src="https://unpkg.com/three@0.150.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/three@0.150.0/examples/js/loaders/GLTFLoader.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; }
+        #ui { position: absolute; bottom: 20px; width: 100%; text-align: center; }
+        button { padding: 15px 25px; font-size: 18px; cursor: pointer; border-radius: 10px; border: none; background: #ff69b4; color: white; }
+    </style>
+</head>
+<body>
+    <div id="ui"><button onclick="startAssistant()">Talk to Assistant</button></div>
+
+    <script>
+        // 1. Scene Setup
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({alpha: true});
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        const light = new THREE.AmbientLight(0xffffff, 2);
+        scene.add(light);
+
+        // 2. Load Your Model
+        const loader = new THREE.GLTFLoader();
+        loader.load('my-ai-waifu', (gltf) => {
+            scene.add(gltf.scene);
+        });
+        camera.position.z = 5;
+
+        // 3. AI Brain (Gemini)
+        async function askGemini(userText) {
+            const apiKey = '<br />
+
+> [!NOTE]
+> **Note:** This version of the page covers the **Interactions API** . You can use the toggle on this page to switch to the [generateContent API version of this
+> page](https://ai.google.dev/gemini-api/docs/generate-content/get-started).
+
+This guide gets you started with the Gemini API using the [Interactions API](https://ai.google.dev/gemini-api/docs/interactions-overview). You'll make your first API call in under a minute and explore text generation, multimodal understanding, image generation, structured output, tools, function calling, agents, and background execution.
+
+> [!NOTE]
+> **Using a coding agent?** Install the skill so your agent stays current with Interactions API patterns:
+>
+> ```
+> npx skills add google-gemini/gemini-skills --skill gemini-interactions-api
+> ```
+
+The Interactions API is available through the [Python](https://github.com/googleapis/python-genai) and [JavaScript](https://github.com/googleapis/js-genai) SDKs, as well as through REST.
+
+## 1. Get an API key
+
+To use the Gemini API, you need to have an API key to authenticate your requests, enforce security limits, and track usage to your account.
+
+- Google AI Studio automatically creates a project and API key for new users. You can copy it from the [API keys page](https://aistudio.google.com/api-keys).
+- If you need a new key, click **Create API key** in AI Studio and follow the dialog to add a new key-project pair.
+
+[Create a Gemini API Key](https://aistudio.google.com/apikey)
+
+Set your key as an environment variable:
+
+    export GEMINI_API_KEY="YOUR_API_KEY"
+
+### Upgrade to the paid tier
+
+Upgrading to the paid tier increases your rate limits and requires setting up
+Cloud Billing.
+
+- Click **Set up billing** on the AI Studio [API keys](https://aistudio.google.com/api-keys) or [Projects](https://aistudio.google.com/projects) pages.
+- Follow the Cloud Billing dialog to create or link a billing account, add a payment method, and prepay a minimum of $10 (or currency equivalent) in paid credits.
+- View your API usage in [Google AI Studio](https://aistudio.google.com/usage) under **Dashboard** \> **Usage**.
+
+See the [Billing page](https://ai.google.dev/gemini-api/docs/billing) for more information.
+
+## 2. Install the SDK and make your first call
+
+Install the SDK and generate text with a single API call.
+
+### Python
+
+Install the SDK:
+
+    pip install -U google-genai
+
+Initialize the client and make a request:
+
+    from google import genai
+
+    client = genai.Client()
+
+    interaction = client.interactions.create(
+        model="gemini-3.5-flash",
+        input="Explain how AI works in a few words"
+    )
+    print(interaction.output_text)
+
+### JavaScript
+
+Install the SDK:
+
+    npm install @google/genai
+
+Initialize the client and make a request:
+
+    import { GoogleGenAI } from "@google/genai";
+
+    const ai = new GoogleGenAI({});
+
+    const interaction = await ai.interactions.create({
+      model: "gemini-3.5-flash",
+      input: "Explain how AI works in a few words",
+    });
+    console.log(interaction.output_text);
+
+### REST
+
+    curl -X POST "https://generativelanguage.googleapis.com/v1beta/interactions" \
+      -H "x-goog-api-key: $GEMINI_API_KEY" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "model": "gemini-3.5-flash",
+        "input": "Explain how AI works in a few words"
+      }'
+
+**Response:**
+
+    {
+      "id": "v1_ChdpQUFvYXI...",
+      "status": "completed",
+      "usage": {
+        "total_tokens": 197,
+        "total_input_tokens": 8,
+        "total_output_tokens": 12
+      },
+      "created": "2026-06-09T12:01:25Z",
+      "steps": [
+        {
+          "type": "thought",
+          "signature": "EvEFCu4FAQw..."
+        },
+        {
+          "type": "model_output",
+          "content": [
+            {
+              "type": "text",
+              "text": "AI learns patterns from data, then uses those patterns to make predictions or decisions on new data."
+            }
+          ]
+        }
+      ],
+      "object": "interaction",
+      "model": "gemini-3.5-flash",
+    }
+
+When using REST, the API returns the full `Interaction` resource containing metadata, usage statistics, and the step-by-step history of the turn.
+
+While the SDKs expose the full response, they also provide convenience properties like `interaction.output_text` and `interaction.output_image` to access final outputs directly. Learn more about the response structure in the [Interactions overview](https://ai.google.dev/gemini-api/docs/interactions-overview) or read the [text generation guide](https://ai.google.dev/gemini-api/docs/text-generation) for details on system instructions and generation config.
+
+## 3. Stream the response
+
+For more fluid interactions, stream the response as it's generated. Each `step.delta` event delivers a chunk of text you can display immediately.
+
+### Python
+
+    from google import genai
+
+    client = genai.Client()
+
+    stream = client.interactions.create(
+        model="gemini-3.5-flash",
+        input="Explain how AI works",
+        stream=True
+    )
+    for event in stream:
+        print(event)
+
+### JavaScript
+
+    import { GoogleGenAI } from "@google/genai";
+
+    const ai = new GoogleGenAI({});
+
+    const stream = await ai.interactions.create({
+      model: "gemini-3.5-flash",
+      input: "Explain how AI works",
+      stream: true,
+    });
+
+    for await (const event of stream) {
+      console.log(event);
+    }
+
+### REST
+
+    curl -X POST "https://generativelanguage.googleapis.com/v1beta/interactions?alt=sse" \
+      -H "x-goog-api-key: $GEMINI_API_KEY" \
+      -H 'Content-Type: application/json' \
+      --no-buffer \
+      -d '{
+        "model": "gemini-3.5-flash",
+        "input": "Explain how AI works",
+        "stream": true
+      }'
+
+When streaming, the server responds with a stream of server-sent events (SSE). Each event includes a type and JSON data.
+
+**Response:**
+
+    event: interaction.created
+    data: {"interaction":{"id":"v1_Chd...","status":"in_progress","model":"gemini-3.5-flash"},"event_type":"interaction.created"}
+
+    event: step.start
+    data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+    event: step.delta
+    data: {"index":0,"delta":{"signature":"EvEFCu4F...","type":"thought_signature"},"event_type":"step.delta"}
+
+    event: step.stop
+    data: {"index":0,"event_type":"step.stop"}
+
+    event: step.start
+    data: {"index":1,"step":{"type":"model_output"},"event_type":"step.start"}
+
+    event: step.delta
+    data: {"index":1,"delta":{"text":"AI ","type":"text"},"event_type":"step.delta"}
+
+    event: step.delta
+    data: {"index":1,"delta":{"text":"works ","type":"text"},"event_type":"step.delta"}
+
+    event: step.stop
+    data: {"index":1,"event_type":"step.stop"}
+
+    event: interaction.completed
+    data: {"interaction":{"id":"v1_Chd...","status":"completed","usage":{"total_tokens":197}},"event_type":"interaction.completed"}
+
+For a detailed look at handling streaming events and delta types, see the [streaming interactions guide](https://ai.google.dev/gemini-api/docs/streaming).
+
+## 4. Multi-turn conversations
+
+The Interactions API supports multi-turn conversations with two approaches:
+
+- **Stateful (recommended)** : Continue a conversation on the server using `previous_interaction_id`. Ideal for most chat and agentic workflows where you want the server to manage history and optimize caching.
+- **Stateless**: Manage the conversation history on the client by passing all previous turns (including intermediate model thought and tool steps) in each request.
+
+### Stateful (recommended)
+
+Chain interactions by passing `previous_interaction_id`. The server manages the full conversation history for you.
+
+### Python
+
+    from google import genai
+
+    client = genai.Client()
+
+    # Server-side state (recommended)
+    interaction1 = client.interactions.create(
+        model="gemini-3.5-flash",
+        input="I have 2 dogs in my house.",
+    )
+    print("Response 1:", interaction1.output_text)
+
+    interaction2 = client.interactions.create(
+        model="gemini-3.5-flash",
+        input="How many paws are in my house?",
+        previous_interaction_id=interaction1.id,
+    )
+    print("Response 2:", interaction2.output_text)
+
+### JavaScript
+
+    import { GoogleGenAI } from "@google/genai";
+
+    const ai = new GoogleGenAI({});
+
+    // Server-side state (recommended)
+    const interaction1 = await ai.interactions.create({
+      model: "gemini-3.5-flash",
+      input: "I have 2 dogs in my house.",
+    });
+    console.log("Response 1:", interaction1.output_text);
+
+    const interaction2 = await ai.interactions.create({
+      model: "gemini-3.5-flash",
+      input: "How many paws are in my house?",
+      previous_interaction_id: interaction1.id,
+    });
+    console.log("Response 2:", interaction2.output_text);
+
+### REST
+
+    RESPONSE1=$(curl -s -X POST "https://generativelanguage.googleapis.com/v1beta/interactions" \
+      -H "x-goog-api-key: $GEMINI_API_KEY" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "model": "gemini-3.5-flash",
+        "input": "I have 2 dogs in my house."
+      }')
+
+    INTERACTION_ID=$(echo "$RESPONSE1" | jq -r '.id')
+    echo "Interaction 1 ID: $INTERACTION_ID"
+
+    curl -X POST "https://generativelanguage.googleapis.com/v1beta/interactions" \
+      -H "x-goog-api-key: $GEMINI_API_KEY" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "model": "gemini-3.5-flash",
+        "input": "How many paws are in my house?",
+        "previous_interaction_id": "'$INTERACTION_ID'"
+      }'
+
+### Stateless
+
+Set `store=false` and manage conversation history on the client side. You must preserve and resend all model-generated steps (including `thought` and `function_call` steps) exactly as received.
+
+### Python
+
+    from google import genai
+
+    client = genai.Client()
+
+    history = [
+        {
+            "type": "user_input",
+            "content": [{"type": "text", "text": "I have 2 dogs in my house."}]
+        }
+    ]
+
+    interaction1 = client.interactions.create(
+        model="gemini-3.5-flash",
+        store=False,
+        input=history
+    )
+    print("Response 1:", interaction1.steps[-1].content[0].text)
+
+    for step in interaction1.steps:
+        history.append(step.model_dump())
+
+    history.append({
+        "type": "user_input",
+        "content": [{"type": "text", "text": "How many paws are in my house?"}]
+    })
+
+    interaction2 = client.interactions.create(
+        model="gemini-3.5-flash",
+        store=False,
+        input=history
+    )
+    print("Response 2:", interaction2.steps[-1].content[0].text)
+
+### JavaScript
+
+    import { GoogleGenAI } from "@google/genai";
+
+    const ai = new GoogleGenAI({});
+
+    const history = [
+      {
+        type: "user_input",
+        content: [{ type: "text", text: "I have 2 dogs in my house." }]
+      }
+    ];
+
+    const interaction1 = await ai.interactions.create({
+      model: "gemini-3.5-flash",
+      store: false,
+      input: history
+    });
+    console.log("Response 1:", interaction1.steps.at(-1).content[0].text);
+
+    history.push(...interaction1.steps);
+
+    history.push({
+      type: "user_input",
+      content: [{ type: "text", text: "How many paws are in my house?" }]
+    });
+
+    const interaction2 = await ai.interactions.create({
+      model: "gemini-3.5-flash",
+      store: false,
+      input: history
+    });
+    console.log("Response 2:", interaction2.steps.at(-1).content[0].text);
+
+### REST
+
+    # Turn 1: Send with store: false
+    RESPONSE1=$(curl -s -X POST "https://generativelanguage.googleapis.com/v1beta/interactions" \
+      -H "x-goog-api-key: $GEMINI_API_KEY" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "model": "gemini-3.5-flash",
+        "store": false,
+        "input": [
+          {
+            "type": "user_input",
+            "content": "I have 2 dogs in my house."
+          }
+        ]
+      }')
+
+    MODEL_STEPS=$(echo "$RESPONSE1" | jq '.steps')
+
+    # Turn 2: Build full history
+    HISTORY=$(jq -n \
+      --argjson first_input '[{"type": "user_input", "content": "I have 2 dogs in my house."}]' \
+      --argjson model_steps "$MODEL_STEPS" \
+      --argjson second_input '[{"type": "user_input", "content": "How many paws are in my house?"}]' \
+      '$first_input + $model_steps + $second_input')
+
+    curl -X POST "https://generativelanguage.googleapis.com/v1beta/interactions" \
+      -H "x-goog-api-key: $GEMINI_API_KEY" \
+      -H 'Content-Type: application/json' \
+      -d "{
+        \"model\": \"gemini-3.5-flash\",
+        \"store\": false,
+        \"input\": $HISTORY
+      }"
+
+**Response:**
+
+    {
+      "id": "v2_Chd...",
+      "status": "completed",
+      "usage": {
+        "total_tokens": 240,
+        "total_input_tokens": 60,
+        "total_output_tokens": 20
+      },
+      "steps": [
+        {
+          "type": "model_output",
+          "content": [
+            {
+              "type": "text",
+              "text": "There are 8 paws in your house. 2 dogs \u00d7 4 paws = 8 paws."
+            }
+          ]
+        }
+      ],
+      "object": "interaction",
+      "model": "gemini-3.5-flash"
+    }
+
+The second interaction returns a complete response object that includes only the new steps, but is grounded in the previous turn's context. Learn more about maintaining state in the [multi-turn conversations guide](https://ai.google.dev/gemini-api/docs/text-generation#multi-turn-conversations), or explore [stateless mode](https://ai.google.dev/gemini-api/docs/text-generation#stateless-conversations) for client-side history management.
+
+## 5. Multimodal understanding
+
+Gemini models understand images, audio, video, and documents natively. Pass media alongside text in a single request.
+
+### Python
+
+    import base64
+    from google import genai
+
+    client = genai.Client()
+
+    # Load a local image
+    with open("sample.jpg", "rb") as f:
+        image_bytes = f.read()
+    image_b64 = base64.b64encode(image_bytes).decode("utf-8")
+
+    interaction = client.interactions.create(
+        model="gemini-3.5-flash",
+        input=[
+            {"type": "text", "text": "Compare this local image and this remote audio file."},
+            {
+                "type": "image",
+                "data": image_b64,
+                "mime_type": "image/jpeg"
+            },
+            {
+                "type": "audio",
+                "uri": "https://storage.googleapis.com/generativeai-downloads/data/sample.mp3",
+                "mime_type": "audio/mp3"
+            }
+        ]
+    )
+    print(interaction.output_text)
+
+### JavaScript
+
+    import fs from "fs";
+    import { GoogleGenAI } from "@google/genai";
+
+    const ai = new GoogleGenAI({});
+
+    // Load a local image
+    const imageBytes = fs.readFileSync("sample.jpg");
+    const imageB64 = imageBytes.toString("base64");
+
+    const interaction = await ai.interactions.create({
+      model: "gemini-3.5-flash",
+      input: [
+        { type: "text", text: "Compare this local image and this remote audio file." },
+        {
+          type: "image",
+          data: imageB64,
+          mime_type: "image/jpeg"
+        },
+        {
+          type: "audio",
+          uri: "https://storage.googleapis.com/generativeai-downloads/data/sample.mp3",
+          mime_type: "audio/mp3"
+        }
+      ],
+    });
+    console.log(interaction.output_text);
+
+### REST
+
+    # Base64-encode local image
+    BASE64_IMAGE=$(base64 -w 0 sample.jpg)
+
+    curl -X POST "https://generativelanguage.googleapis.com/v1beta/interactions"   -H "x-goog-api-key: $GEMINI_API_KEY"   -H 'Content-Type: application/json'   -H "Api-Revision: 2026-05-20"   -d '{
+        "model": "gemini-3.5-flash",
+        "input": [
+          {
+            "type": "text",
+            "text": "Compare this local image and this remote audio file."
+          },
+          {
+            "type": "image",
+            "data": "'$BASE64_IMAGE'",
+            "mime_type": "image/jpeg"
+          },
+          {
+            "type": "audio",
+            "uri": "https://storage.googleapis.com/generativeai-downloads/data/sample.mp3",
+            "mime_type": "audio/mp3"
+          }
+        ]
+      }'
+
+**Response:**
+
+    {
+      "id": "v1_Chd...",
+      "status": "completed",
+      "usage": {
+        "total_tokens": 300
+      },
+      "steps": [
+        {
+          "type": "model_output",
+          "content": [
+            {
+              "type": "text",
+              "text": "The local image displays a pipe organ while the remote audio file is a sample MP3 clip..."
+            }
+          ]
+        }
+      ],
+      "object": "interaction",
+      "model": "gemini-3.5-flash",
+    }
+
+Explore how to pass images, video, and audio files in the [image understanding guide](https://ai.google.dev/gemini-api/docs/image-understanding).
+[Audio understanding
+Transcribe, summarize, or answer questions about audio files.](https://ai.google.dev/gemini-api/docs/audio) [Video understanding
+Analyze video content, locate events, and describe actions.](https://ai.google.dev/gemini-api/docs/video-understanding) [Document processing
+Extract information from PDFs and other document formats.](https://ai.google.dev/gemini-api/docs/document-processing)
+
+## 6. Multimodal generation
+
+Gemini can generate images natively using the [Nano Banana](https://ai.google.dev/gemini-api/docs/image-generation) image models.
+
+### Python
+
+    import base64
+    from google import genai
+
+    client = genai.Client()
+
+    interaction = client.interactions.create(
+        model="gemini-3.1-flash-image",
+        input="Generate an image of a futuristic city skyline at sunset",
+    )
+
+    with open("generated_image.png", "wb") as f:
+        f.write(base64.b64decode(interaction.output_image.data))
+
+### JavaScript
+
+    import { GoogleGenAI } from "@google/genai";
+    import * as fs from "node:fs";
+
+    const ai = new GoogleGenAI({});
+
+    const interaction = await ai.interactions.create({
+      model: "gemini-3.1-flash-image",
+      input: "Generate an image of a futuristic city skyline at sunset",
+    });
+
+    const generatedImage = interaction.output_image;
+    if (generatedImage) {
+      const buffer = Buffer.from(generatedImage.data, "base64");
+      fs.writeFileSync("generated_image.png", buffer);
+    }
+
+### REST
+
+    curl -s -X POST "https://generativelanguage.googleapis.com/v1beta/interactions" \
+      -H "x-goog-api-key: $GEMINI_API_KEY" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "model": "gemini-3.1-flash-image",
+        "input": [
+          {"type": "text", "text": "Generate an image of a futuristic city skyline at sunset"}
+        ]
+      }'
+
+**Response:**
+
+    {
+      "id": "v1_Chd...",
+      "status": "completed",
+      "steps": [
+        {
+          "type": "model_output",
+          "content": [
+            {
+              "type": "image",
+              "data": "BASE64_ENCODED_IMAGE",
+              "mime_type": "image/png"
+            }
+          ]
+        }
+      ],
+      "object": "interaction",
+      "model": "gemini-3.1-flash-image",
+    }
+
+When the model generates an image, it returns the base64-encoded image data in a step within the `steps` array, as well as via the `output_image` convenience property. Check out the [image generation guide](https://ai.google.dev/gemini-api/docs/image-generation) to learn about aspect ratios, image editing, and references.
+[Speech generation
+Generate expressive, multi-speaker speech with Gemini 3.1 Flash TTS.](https://ai.google.dev/gemini-api/docs/speech-generation) [Music generation
+Create clips and full-length songs with Lyria 3.](https://ai.google.dev/gemini-api/docs/music-generation)
+
+## 7. Use structured output
+
+Configure the model to return JSON that matches a schema you define. Structured output works with [Pydantic](https://docs.pydantic.dev/latest/) (Python) and [Zod](https://zod.dev/) (JavaScript).
+
+### Python
+
+    from google import genai
+    from pydantic import BaseModel, Field
+    from typing import List, Optional
+
+    class Recipe(BaseModel):
+        re';
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts: [{ text: userText }] }] })
+            });
+
+            const data = await response.json();
+            const reply = data.candidates[0].content.parts[0].text;
+            
+            // 4. Voice Output
+            const msg = new SpeechSynthesisUtterance(reply);
+            window.speechSynthesis.speak(msg);
+        }
+
+        // 5. Speech Input
+        function startAssistant() {
+            const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+            recognition.onresult = (event) => {
+                const userText = event.results[0][0].transcript;
+                askGemini(userText);
+            };
+            recognition.start();
+        }
+
+        function animate() { requestAnimationFrame(animate); renderer.render(scene, camera); }
+        animate();
+    </script>
+</body>
+</html>
